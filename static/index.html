@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="zh" data-theme="auto">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Browser Chat · DeerAPI</title>
+<style>
+  /* ================= 基础与主题变量 ================= */
+  :root{
+    --bg: #ffffff; --fg:#111827; --muted:#6b7280; --border:#e5e7eb; --card:#ffffff;
+    --accent:#2563eb; --accent-weak:#93c5fd; --chip:#f3f4f6; --chip-fg:#111827;
+    --user:#dbeafe; --bot:#f3f4f6; --shadow:0 10px 30px rgba(0,0,0,.06);
+    --sidebar-bg:#f9fafb; --sidebar-fg:#111827; --sidebar-border:#e5e7eb;
+    --danger:#ef4444; --success:#16a34a;
+    --input-bg:#fff; --input-fg:#111827;
+  }
+  [data-theme="dark"]{
+    --bg:#0b0f14; --fg:#e5e7eb; --muted:#9ca3af; --border:#1f2937; --card:#0e131a;
+    --accent:#3b82f6; --accent-weak:#2b6ad6; --chip:#111827; --chip-fg:#e5e7eb;
+    --user:#0b3a7a; --bot:#111827; --shadow:0 10px 30px rgba(0,0,0,.35);
+    --sidebar-bg:#0d1218; --sidebar-fg:#e5e7eb; --sidebar-border:#1f2937;
+    --danger:#f87171; --success:#22c55e;
+    --input-bg:#0f1520; --input-fg:#e5e7eb;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; font:15px/1.6 system-ui,-apple-system,Segoe UI,Roboto,Inter,"PingFang SC","Noto Sans CJK SC",Arial;
+    background:var(--bg); color:var(--fg);
+  }
+  a{color:var(--accent); text-decoration:none}
+  .app{display:grid; grid-template-columns:280px 1fr; height:100%}
+  /* ================= 侧栏 ================= */
+  .sidebar{
+    background:var(--sidebar-bg); border-right:1px solid var(--sidebar-border); display:flex; flex-direction:column; min-width:240px;
+  }
+  .sb-top{padding:12px; border-bottom:1px solid var(--sidebar-border); display:flex; gap:8px; align-items:center}
+  .brand{font-weight:700; font-size:14px; color:var(--muted)}
+  .btn{border:1px solid var(--border); background:var(--card); color:var(--fg); padding:8px 10px; border-radius:10px; cursor:pointer}
+  .btn.primary{background:var(--accent); border-color:var(--accent); color:#fff}
+  .btn.ghost{background:transparent}
+  .btn.small{padding:6px 8px; border-radius:8px; font-size:12px}
+  .sb-search{padding:10px 12px}
+  .input{
+    width:100%; padding:10px 12px; border:1px solid var(--border); background:var(--input-bg); color:var(--input-fg);
+    border-radius:10px; outline:none;
+  }
+  .conv-list{flex:1; overflow:auto; padding:8px 6px}
+  .conv{display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:10px; margin:4px 6px; cursor:pointer}
+  .conv:hover{background:var(--chip)}
+  .conv.active{background:var(--accent); color:#fff}
+  .conv .title{flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .conv .ops{display:flex; gap:6px; opacity:.0}
+  .conv:hover .ops{opacity:1}
+  .sb-bottom{padding:10px 12px; border-top:1px solid var(--sidebar-border); display:flex; gap:8px; align-items:center; justify-content:space-between}
+  .chip{background:var(--chip); color:var(--chip-fg); padding:6px 8px; border-radius:10px; font-size:12px}
+  .toggle{display:inline-flex; gap:6px; align-items:center}
+  /* ================= 主区顶部 ================= */
+  .main{display:flex; flex-direction:column; height:100%}
+  .topbar{
+    height:52px; display:flex; align-items:center; justify-content:space-between; padding:0 16px;
+    border-bottom:1px solid var(--border); position:sticky; top:0; background:var(--bg); z-index:10;
+  }
+  .top-left{display:flex; align-items:center; gap:10px}
+  .model-tag{padding:6px 10px; border:1px solid var(--border); border-radius:10px; background:var(--card)}
+  .top-right{display:flex; align-items:center; gap:8px}
+  /* ================= 聊天区 ================= */
+  .chat{
+    flex:1; overflow:auto; padding:18px; display:flex; flex-direction:column; gap:10px;
+  }
+  .msg{max-width:860px; width:100%; display:flex}
+  .msg.user{justify-content:flex-end}
+  .bubble{padding:12px 14px; border-radius:14px; box-shadow:var(--shadow); white-space:pre-wrap}
+  .user .bubble{background:var(--user); color:#fff}
+  .bot .bubble{background:var(--bot)}
+  .welcome{
+    margin: auto; text-align:center; color:var(--muted);
+    display:flex; flex-direction:column; gap:8px; align-items:center;
+  }
+  .welcome h1{font-size:24px; margin:6px 0 0}
+  .welcome p{margin:0}
+  .skeleton{height:14px; border-radius:999px; background:linear-gradient(90deg, transparent, rgba(150,150,150,.15), transparent); animation:sk 1.3s infinite}
+  @keyframes sk{0%{background-position:-200px 0}100%{background-position:200px 0}}
+  /* ================= 输入区 ================= */
+  .composer{
+    padding:12px 16px; border-top:1px solid var(--border); background:var(--bg); position:sticky; bottom:0;
+  }
+  .composer-inner{
+    max-width:860px; margin:0 auto; display:flex; gap:10px; align-items:flex-end;
+    background:var(--card); border:1px solid var(--border); border-radius:16px; padding:10px;
+  }
+  textarea{
+    flex:1; resize:none; max-height:220px; min-height:56px; border:none; outline:none; background:transparent; color:var(--fg);
+    font:15px/1.6 inherit;
+  }
+  .send{min-width:88px}
+  .muted{color:var(--muted); font-size:12px; margin-top:6px; text-align:center}
+  .stop{color:#fff; background:var(--danger)}
+  /* ================= 弹层：设置 ================= */
+  .modal{position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.35)}
+  .modal.open{display:flex}
+  .sheet{background:var(--card); border:1px solid var(--border); border-radius:16px; padding:16px; min-width:360px; box-shadow:var(--shadow)}
+  .row{display:flex; gap:10px; align-items:center; margin:8px 0}
+  .row > label{width:90px; color:var(--muted)}
+  .row > input{flex:1}
+  .sheet .btn{width:100%}
+  /* 滚动条 */
+  ::-webkit-scrollbar{height:10px;width:10px}
+  ::-webkit-scrollbar-thumb{background:rgba(120,120,120,.3); border-radius:8px}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- ============== 左侧栏 ============== -->
+  <aside class="sidebar">
+    <div class="sb-top">
+      <span class="brand">Chats</span>
+      <button class="btn primary small" id="btn-new">新对话</button>
+    </div>
+    <div class="sb-search">
+      <input id="search" class="input" placeholder="搜索对话"/>
+    </div>
+    <div class="conv-list" id="conv-list"></div>
+    <div class="sb-bottom">
+      <span class="chip" id="usage-tip">本地运行</span>
+      <div class="toggle">
+        <label style="font-size:12px;color:var(--muted)">主题</label>
+        <button class="btn small" id="btn-theme">跟随系统</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ============== 主区域 ============== -->
+  <main class="main">
+    <div class="topbar">
+      <div class="top-left">
+        <span class="model-tag" id="model-tag">gpt-4o</span>
+        <span class="chip" id="profile-tag">default</span>
+      </div>
+      <div class="top-right">
+        <button class="btn small" id="btn-stop" style="display:none">停止生成</button>
+        <button class="btn small" id="btn-settings">设置</button>
+      </div>
+    </div>
+
+    <div class="chat" id="chat">
+      <div class="welcome" id="welcome">
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none"><path d="M12 3l2.4 4.8L20 9l-4 3.9.9 5.5L12 16.8 7.1 18.4 8 12.9 4 9l5.6-1.2L12 3z" stroke="currentColor" stroke-width="1.2" fill="none"/></svg>
+        <h1>在时刻准备着。</h1>
+        <p>输入你的问题，Shift+Enter 换行，Enter 发送。</p>
+      </div>
+    </div>
+
+    <div class="composer">
+      <div class="composer-inner">
+        <textarea id="input" placeholder="询问任何问题"></textarea>
+        <button class="btn primary send" id="btn-send">发送</button>
+      </div>
+      <div class="muted">模型与 Profile 可在右上角「设置」里调整</div>
+    </div>
+  </main>
+</div>
+
+<!-- ============== 设置弹层 ============== -->
+<div class="modal" id="modal">
+  <div class="sheet">
+    <h3 style="margin:0 0 8px">设置</h3>
+    <div class="row"><label>Profile</label><input id="in-profile" class="input" value="default"/></div>
+    <div class="row"><label>Model</label><input id="in-model" class="input" value="gpt-4o"/></div>
+    <div class="row"><label>温度</label><input id="in-temp" class="input" type="number" min="0" max="2" step="0.1" value="0.2"/></div>
+    <div class="row"><button class="btn primary" id="btn-save-settings">保存并关闭</button></div>
+  </div>
+</div>
+
+<script>
+/* ================== 主题：跟随/明/暗 ================== */
+(function initTheme(){
+  const preferDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const saved = localStorage.getItem("theme") || "auto";
+  const html = document.documentElement;
+  function apply(mode){
+    if(mode==="auto"){ html.setAttribute("data-theme", preferDark? "dark":"light"); }
+    else { html.setAttribute("data-theme", mode); }
+    localStorage.setItem("theme", mode);
+    document.getElementById("btn-theme").textContent =
+      mode==="auto" ? "跟随系统" : (mode==="dark"?"深色":"浅色");
+  }
+  apply(saved);
+  document.getElementById("btn-theme").onclick = ()=>{
+    const cur = localStorage.getItem("theme") || "auto";
+    const next = cur==="auto" ? (preferDark?"light":"dark") : (cur==="dark"?"light":"dark");
+    apply(next);
+  };
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>apply(localStorage.getItem("theme")||"auto"));
+})();
+
+/* ================== 数据：会话与设置 ================== */
+const $ = s=>document.querySelector(s);
+const elChat = $("#chat"), elInput=$("#input"), elSend=$("#btn-send"), elStop=$("#btn-stop");
+const elModelTag=$("#model-tag"), elProfileTag=$("#profile-tag");
+const elModal=$("#modal"), elSetBtn=$("#btn-settings"), elSaveSet=$("#btn-save-settings");
+const elInModel=$("#in-model"), elInProfile=$("#in-profile"), elInTemp=$("#in-temp");
+const elConvList=$("#conv-list"), elSearch=$("#search"), elWelcome=$("#welcome");
+let controller = null; // AbortController for stream
+
+const store = {
+  keySessions: "chat.sessions.v1",
+  keyActive: "chat.active.v1",
+  keySettings: "chat.settings.v1",
+  load(){
+    const ses = JSON.parse(localStorage.getItem(this.keySessions)||"[]");
+    const active = localStorage.getItem(this.keyActive);
+    const st = JSON.parse(localStorage.getItem(this.keySettings)||"{}");
+    return {sessions: ses, activeId: active, settings: Object.assign({profile:"default", model:"gpt-4o", temp:0.2}, st)};
+  },
+  saveSessions(s){ localStorage.setItem(this.keySessions, JSON.stringify(s)); },
+  saveActive(id){ localStorage.setItem(this.keyActive, id); },
+  saveSettings(s){ localStorage.setItem(this.keySettings, JSON.stringify(s)); }
+};
+
+let {sessions, activeId, settings} = store.load();
+elInModel.value = settings.model; elInProfile.value = settings.profile; elInTemp.value = settings.temp;
+updateTopTags();
+
+function newSession(title="新对话"){
+  const id = "s" + Date.now().toString(36);
+  const sess = {id, title, messages:[{role:"system", content:"You are a helpful, precise assistant. Reply in Chinese by default."}], ts:Date.now()};
+  sessions.unshift(sess); activeId = id;
+  store.saveSessions(sessions); store.saveActive(activeId);
+  renderSidebar(); renderChat();
+}
+function currentSession(){ return sessions.find(s=>s.id===activeId); }
+function setTitleFromFirstUser(sess){
+  const u = sess.messages.find(m=>m.role==="user");
+  if(u && u.content) sess.title = u.content.slice(0,24);
+}
+/* ================== 侧栏渲染 ================== */
+function renderSidebar(filter=""){
+  elConvList.innerHTML = "";
+  sessions.filter(s=>s.title.includes(filter)).forEach(sess=>{
+    const item = document.createElement("div");
+    item.className = "conv" + (sess.id===activeId?" active":"");
+    const title = document.createElement("div"); title.className="title"; title.textContent=sess.title||"新对话";
+    const ops = document.createElement("div"); ops.className="ops";
+    const btnDel = document.createElement("button"); btnDel.className="btn small ghost"; btnDel.textContent="删";
+    const btnRen = document.createElement("button"); btnRen.className="btn small ghost"; btnRen.textContent="改";
+    ops.appendChild(btnRen); ops.appendChild(btnDel);
+    item.appendChild(title); item.appendChild(ops);
+    item.onclick = ()=>{ activeId = sess.id; store.saveActive(activeId); renderSidebar(elSearch.value.trim()); renderChat(); };
+    btnDel.onclick = (e)=>{ e.stopPropagation(); sessions = sessions.filter(x=>x.id!==sess.id); if(activeId===sess.id) activeId = sessions[0]?.id; store.saveSessions(sessions); store.saveActive(activeId||""); renderSidebar(elSearch.value.trim()); renderChat(); };
+    btnRen.onclick = (e)=>{ e.stopPropagation(); const n = prompt("重命名对话", sess.title); if(n){ sess.title = n; store.saveSessions(sessions); renderSidebar(elSearch.value.trim()); } };
+    elConvList.appendChild(item);
+  });
+}
+$("#btn-new").onclick = ()=> newSession();
+elSearch.oninput = e=> renderSidebar(e.target.value.trim());
+
+/* ================== 聊天渲染 ================== */
+function addMsg(role, text){
+  const wrap = document.createElement("div"); wrap.className = "msg " + (role==="user"?"user":"bot");
+  const bubble = document.createElement("div"); bubble.className="bubble"; bubble.textContent = text;
+  wrap.appendChild(bubble); elChat.appendChild(wrap); elChat.scrollTo({top: elChat.scrollHeight, behavior:"smooth"});
+  return bubble;
+}
+function renderChat(){
+  elChat.innerHTML = "";
+  const sess = currentSession();
+  if(!sess || sess.messages.filter(m=>m.role!=="system").length===0){
+    elChat.appendChild(elWelcome); elWelcome.style.display="flex"; return;
+  } else { elWelcome.style.display="none"; }
+  for(const m of sess.messages){
+    if(m.role==="system") continue;
+    addMsg(m.role, m.content);
+  }
+}
+function updateTopTags(){
+  elModelTag.textContent = settings.model;
+  elProfileTag.textContent = settings.profile;
+}
+
+/* ============ 设置弹层 ============ */
+elSetBtn.onclick = ()=>{ elModal.classList.add("open"); };
+elModal.onclick = (e)=>{ if(e.target===elModal) elModal.classList.remove("open"); };
+elSaveSet.onclick = ()=>{
+  settings.model = elInModel.value.trim() || "gpt-4o";
+  settings.profile = elInProfile.value.trim() || "default";
+  settings.temp = Number(elInTemp.value||0.2);
+  store.saveSettings(settings); updateTopTags();
+  elModal.classList.remove("open");
+};
+
+/* ============ 发送/流式/停止 ============ */
+function onEnter(e){ if(e.key==="Enter" && !e.shiftKey){ e.preventDefault(); send(); } }
+elInput.addEventListener("keydown", onEnter);
+elSend.onclick = send;
+elStop.onclick = stopStream;
+
+function stopStream(){ if(controller){ controller.abort(); elStop.style.display="none"; } }
+
+async function send(){
+  const text = elInput.value.trim(); if(!text) return;
+  const sess = currentSession() || (newSession(), currentSession());
+  elWelcome.style.display="none";
+
+  // 本地渲染用户消息
+  addMsg("user", text);
+  elInput.value=""; elInput.focus();
+
+  // 预置 assistant 容器
+  const botBubble = addMsg("assistant", "");
+  elStop.style.display="inline-block";
+
+  // 构造 payload
+  const payload = {
+    profile: settings.profile,
+    model: settings.model,
+    temperature: settings.temp,
+    messages: [...sess.messages, {role:"user", content:text}]
+  };
+
+  // 记入本地（先记user）
+  sess.messages.push({role:"user", content:text});
+  setTitleFromFirstUser(sess);
+  store.saveSessions(sessions); renderSidebar($("#search").value.trim());
+
+  // 流式
+  controller = new AbortController();
+  let assistantText = "";
+  let sawEmpty = false;
+  try{
+    const resp = await fetch("/api/chat-stream",{
+      method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload),
+      signal: controller.signal
+    });
+    if(!resp.ok || !resp.body){
+      botBubble.textContent = `请求失败：${resp.status}`;
+      elStop.style.display="none"; return;
+    }
+    const reader = resp.body.getReader(); const decoder = new TextDecoder();
+    let buffer = "";
+    while(true){
+      const {value, done} = await reader.read(); if(done) break;
+      buffer += decoder.decode(value, {stream:true});
+      const parts = buffer.split("\n\n"); buffer = parts.pop();
+      for(const part of parts){
+        const line = part.trim(); if(!line.startsWith("data:")) continue;
+        const data = line.slice(5).trim();
+        if(data==="[DONE]") break;
+        try{
+          const obj = JSON.parse(data);
+          if(obj.__empty__===true){ sawEmpty = true; continue; }
+          if(obj.error){ assistantText += `\n[错误] ${obj.error}`; botBubble.textContent = assistantText; continue; }
+          if(obj.content){ assistantText += obj.content; botBubble.textContent = assistantText; }
+        }catch(_){}
+      }
+    }
+  }catch(e){
+    if(e.name!=="AbortError"){ botBubble.textContent = "异常："+e; }
+  }finally{
+    elStop.style.display="none";
+    controller = null;
+  }
+
+  // 兜底：空流则非流式补全
+  if(!assistantText.trim() || sawEmpty){
+    try{
+      const r2 = await fetch("/api/chat",{ method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload) });
+      const full = await r2.json();
+      assistantText = full?.choices?.[0]?.message?.content || full?.choices?.[0]?.text || JSON.stringify(full);
+      botBubble.textContent = assistantText;
+    }catch(e){ botBubble.textContent = "补救失败："+e; }
+  }
+
+  // 记入本地（assistant）
+  sess.messages.push({role:"assistant", content:assistantText});
+  sess.ts = Date.now();
+  store.saveSessions(sessions);
+}
+
+/* 初始状态：若没有会话则建一个 */
+if(!sessions.length){ newSession(); } else { renderSidebar(); renderChat(); }
+</script>
+</body>
+</html>

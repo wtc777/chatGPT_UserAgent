@@ -1,16 +1,8 @@
 # chat_config.toml
 
 [profiles.default]
-api_base = "https://api.deerapi.com"   # 你的“OpenAI 兼容”代理平台地址（可带/不带 /v1）
-api_key  = "sk-ff2w0LCN0fTkUSWZWtXei0Ek4MIU1c4eDqbIzRUlanTsSQPD"
-model    = "gpt-4o"                          # 或你的平台自定义模型名
-timeout  = 120.0                              # 秒
-system_prompt = "You are a helpful, precise assistant. Reply in Chinese by default."
-
-# 你可以再定义一套生产/备用档：
-[profiles.prod]
-api_base = "https://api.deerapi.com"
-api_key  = "sk-ff2w0LCN0fTkUSWZWtXei0Ek4MIU1c4eDqbIzRUlanTsSQPD"
-model    = "gpt-5"
+api_base = "https://api.deerapi.com/v1"     # DeerAPI 基础地址（已含 /v1）
+api_key  = "sk-***"            # <—— 粘贴你的 SK
+model    = "gpt-4o"                          # 先用 /v1/models 确认可用模型名
 timeout  = 120.0
-system_prompt = "You are a helpful assistant for production."
+system_prompt = "You are a helpful, precise assistant. Reply in Chinese by default."
